@@ -9,6 +9,14 @@ NestUnifi brings Google Nest cameras, doorbells, and Nest Hubs into UniFi Protec
 - Mains-powered Nest devices set up in Google Home with a personal Google account. Google Workspace accounts are unsupported.
 - A one-time US$5 Google Device Access fee, charged by Google during setup.
 
+## Deployment guides
+
+| Host | Guide |
+| --- | --- |
+| Ubuntu Server 26.04 LTS on Hyper-V | [Ubuntu installation and Ubuntu Pro](hosts/hyper-v/README.md) |
+| Synology DS425+ with DSM Container Manager | [Synology installation and image transfer](hosts/synology/README.md) |
+| Debian 13.7 amd64 | [Debian installation](hosts/debian/README.md) |
+
 ## Installation
 
 The commands below download the installer and Compose file from this fork. By default, Compose pulls the upstream image, which may still display Dutch. To run the English version, clone this fork and follow [Build from source](#build-from-source).
@@ -57,12 +65,12 @@ Run `ip -4 route show default` to find the interface name. It appears after `dev
 
 ## Build from source
 
-Clone this fork, then create `.env` as shown above with your wired interface. Use the build override to run the English version.
+Clone this fork and run the installer in source-build mode.
 
 ```sh
 git clone https://github.com/FLX-MH/nestunifi.git
 cd nestunifi
-# Replace eth0 with your wired interface on a fresh installation.
-echo "NESTUNIFI_LAN_INTERFACE=eth0" > .env
-docker compose -f compose.yaml -f compose.build.yaml up -d --build
+sudo sh install.sh --build
 ```
+
+This uses Docker Engine, Compose v2, and Buildx. The installer autodetects the interface on the default route. If Protect is on a different interface, set `NESTUNIFI_LAN_INTERFACE` in `.env` first. Keep `.env` and `private/` when updating. To update a source installation, run `git pull --ff-only` and then `sudo sh install.sh --build` again.
