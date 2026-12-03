@@ -45,7 +45,7 @@ networks:
   lan:
     driver: macvlan
     driver_opts:
-      parent: ${NESTUNIFI_LAN_INTERFACE:?Zet NESTUNIFI_LAN_INTERFACE in .env op de bedrade netwerkinterface van dit systeem, of draai ./install.sh}
+      parent: ${NESTUNIFI_LAN_INTERFACE:?Set NESTUNIFI_LAN_INTERFACE in .env to this system's wired network interface, or run ./install.sh}
     # A placeholder range that exists on no network. NestUnifi removes the address Docker hands out from it.
     ipam:
       config:

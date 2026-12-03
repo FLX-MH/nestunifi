@@ -95,8 +95,8 @@ class Handler(BaseHTTPRequestHandler):
         return not ipaddress.ip_address(self.client_address[0]).is_global
 
     def refuse(self):
-        self.reply(403, "Open NestUnifi vanaf je thuisnetwerk via het IP-adres van dit systeem. Gebruik je een eigen "
-                        "hostnaam, zet die dan in NESTUNIFI_HOSTNAMES.".encode(), "text/plain; charset=utf-8")
+        self.reply(403, "Open NestUnifi from your home network using this system's IP address. If you use a custom "
+                        "hostname, add it to NESTUNIFI_HOSTNAMES.".encode(), "text/plain; charset=utf-8")
 
     def video(self, camera, part, shared=False):
         request = urllib.request.Request(MEDIA + camera + "/" + part, headers={"Authorization": "Bearer " + MEDIA_KEY})
@@ -148,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("Origin") not in ("http://"+host, "https://"+host) or
                 self.headers.get("X-NestUnifi") != "1" or
                 self.headers.get_content_type() != "application/json"):
-            return self.reply(403, {"error": "Ongeldige herkomst."})
+            return self.reply(403, {"error": "Invalid origin."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= (200 * 1024 if self.path == "/api/restore" else 4096):
@@ -170,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 with conn.makefile("rb") as incoming:
                     response = json.loads(incoming.readline(256*1024))
         except (ValueError, OSError):
-            return self.reply(503, {"error": "De beheerservice is niet bereikbaar. Vernieuw het overzicht."})
+            return self.reply(503, {"error": "The admin service is unavailable. Refresh the overview."})
         if not response["ok"]:
             return self.reply(409, {"error": response["error"]})
         self.reply(200, response["result"])

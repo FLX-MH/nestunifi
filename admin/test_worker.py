@@ -30,21 +30,21 @@ class CameraChanges(unittest.TestCase):
         self.addCleanup(os.chdir, here)
         worker.PENDING.parent.mkdir(parents=True)
         old_id = "enterprises/test/devices/old"
-        self.onvif = {"devices": [{"name": "Keuken camera", "uuid": "fixed-id", "mac": "02:ab:cd:ef:00:01",
-                                   "info": {"model": "Keuken camera"}, "ports": {"soap": 18081, "rtsp": 18554},
+        self.onvif = {"devices": [{"name": "Kitchen camera", "uuid": "fixed-id", "mac": "02:ab:cd:ef:00:01",
+                                   "info": {"model": "Kitchen camera"}, "ports": {"soap": 18081, "rtsp": 18554},
                                    "auth": {"username": "test", "password": "fixture"},
-                                   "streams": [{"rtsp": "rtsp://test:fixture@mediamtx:8554/cam-keuken-camera",
+                                   "streams": [{"rtsp": "rtsp://test:fixture@mediamtx:8554/cam-kitchen-camera",
                                                 "width": 1920, "height": 1080, "framerate": 15, "bitrate": 1000}]}]}
-        self.bridge = {"cameras": [{"device_id": old_id, "name": "Keuken camera",
+        self.bridge = {"cameras": [{"device_id": old_id, "name": "Kitchen camera",
                                     "onvif": {"ip": "127.0.0.1"}}],
                        "media": {"rtsp_base_url": "rtsp://publisher:fixture@127.0.0.1:8554"}}
-        self.media = {"paths": {"cam-keuken-camera": {}}, "authInternalUsers": [
+        self.media = {"paths": {"cam-kitchen-camera": {}}, "authInternalUsers": [
             {"user": "test" if a == "read" else "publisher", "pass": "fixture",
-             "permissions": [{"action": a, "path": "cam-keuken-camera"}]} for a in ("read", "publish")]}
+             "permissions": [{"action": a, "path": "cam-kitchen-camera"}]} for a in ("read", "publish")]}
         for path, data in [(worker.ONVIF, self.onvif), (worker.BRIDGE, self.bridge), (worker.MEDIA, self.media)]:
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text(json.dumps(data))
-        self.dev = {"device_id": "enterprises/test/devices/new", "type": "DISPLAY", "name": "Nieuw scherm"}
+        self.dev = {"device_id": "enterprises/test/devices/new", "type": "DISPLAY", "name": "New display"}
         self.req = {"id": worker.key(self.dev["device_id"]), "name": "Scherm Max", "password": "new-device-123"}
         for target, options in [(worker, {"ready": lambda cam=None: None, "inventory": lambda: [self.dev],
                                   "test_stream": lambda req: {"live": True, "width": 960, "height": 1280}}),
@@ -58,50 +58,50 @@ class CameraChanges(unittest.TestCase):
         self.assertTrue(worker.prepare(media, self.bridge))
         reader, publisher, mixer = media["authInternalUsers"]
         self.assertEqual(reader, self.media["authInternalUsers"][0])
-        self.assertEqual(publisher["permissions"], [{"action": "publish", "path": "cam-keuken-camera"},
+        self.assertEqual(publisher["permissions"], [{"action": "publish", "path": "cam-kitchen-camera"},
                                                     {"action": "publish", "path": worker.SOUND}])
         self.assertEqual((mixer["user"], len(mixer["pass"])), (worker.MIXER, 48))
-        self.assertEqual(set(media["paths"]), {"cam-keuken-camera", worker.SOUND})
+        self.assertEqual(set(media["paths"]), {"cam-kitchen-camera", worker.SOUND})
         self.assertFalse(worker.prepare(media, self.bridge))
 
     def two_cameras(self):
-        garden = dict(self.onvif["devices"][0], name="Tuin", uuid="garden-id", mac="02:ab:cd:ef:00:02",
+        garden = dict(self.onvif["devices"][0], name="Garden", uuid="garden-id", mac="02:ab:cd:ef:00:02",
                       ports={"soap": 18082, "rtsp": 18555}, streams=[
-            dict(self.onvif["devices"][0]["streams"][0], rtsp="rtsp://test:fixture@mediamtx:8554/cam-tuin")])
+            dict(self.onvif["devices"][0]["streams"][0], rtsp="rtsp://test:fixture@mediamtx:8554/cam-garden")])
         self.onvif["devices"].append(garden)
-        self.bridge["cameras"].append({"device_id": "enterprises/test/devices/garden", "name": "Tuin", "onvif": {"ip": "127.0.0.2"}})
+        self.bridge["cameras"].append({"device_id": "enterprises/test/devices/garden", "name": "Garden", "onvif": {"ip": "127.0.0.2"}})
         worker.prepare(self.media, self.bridge)
-        self.media["paths"]["cam-tuin"] = {}
-        self.media["authInternalUsers"][0]["permissions"].append({"action": "read", "path": "cam-tuin"})
+        self.media["paths"]["cam-garden"] = {}
+        self.media["authInternalUsers"][0]["permissions"].append({"action": "read", "path": "cam-garden"})
         for path, data in [(worker.ONVIF, self.onvif), (worker.BRIDGE, self.bridge), (worker.MEDIA, self.media)]:
             path.write_text(json.dumps(data))
 
     def test_mix_is_tried_out_with_the_sound_of_the_cameras_that_have_it(self):
         self.two_cameras()
-        publishing = {"cam-keuken-camera", "cam-keuken-camera-audio", "cam-tuin", "mix"}
+        publishing = {"cam-kitchen-camera", "cam-kitchen-camera-audio", "cam-garden", "mix"}
         asked = []
         def describe(path, username, password, timeout=6):
             asked.append((path, username))
             return 200 if path in publishing else 404
         with patch.object(worker, "describe", describe), patch.object(time, "sleep"):
             for wrong in (["fixed-id"], ["fixed-id", "fixed-id"], ["fixed-id"] * 5, "fixed-id", None):
-                with self.assertRaisesRegex(worker.Problem, "twee tot vier"):
+                with self.assertRaisesRegex(worker.Problem, "two to four"):
                     worker.mix({"ids": wrong})
             self.assertEqual(worker.mix({"ids": ["fixed-id", "garden-id"]}),
-                             {"url": "/live/mix/index.m3u8", "silent": ["Tuin"]})
+                             {"url": "/live/mix/index.m3u8", "silent": ["Garden"]})
             # The media server runs the mixer while someone watches. No password is on that line.
             self.assertEqual(worker.read(worker.MEDIA)["paths"]["mix"]["runOnDemand"],
-                             "python3 -IB /app/mixer.py mix cam-keuken-camera cam-tuin")
+                             "python3 -IB /app/mixer.py mix cam-kitchen-camera cam-garden")
             self.assertEqual(asked[-1], ("mix", worker.MIXER))
             # The same choice again leaves the file alone, so a running mix goes on.
             written = worker.MEDIA.stat().st_mtime_ns
             worker.mix({"ids": ["fixed-id", "garden-id"]})
             self.assertEqual(worker.MEDIA.stat().st_mtime_ns, written)
             publishing.remove("mix")
-            with self.assertRaisesRegex(worker.Problem, "niet gestart"):
+            with self.assertRaisesRegex(worker.Problem, "did not start"):
                 worker.mix({"ids": ["fixed-id", "garden-id"]})
-            publishing.remove("cam-tuin")
-            with self.assertRaisesRegex(worker.Problem, "geen video van Tuin"):
+            publishing.remove("cam-garden")
+            with self.assertRaisesRegex(worker.Problem, "no video from Garden"):
                 worker.mix({"ids": ["fixed-id", "garden-id"]})
 
     def test_mixer_gives_every_camera_a_tile_and_leaves_a_missing_one_black(self):
@@ -154,8 +154,8 @@ class CameraChanges(unittest.TestCase):
     def test_mix_becomes_a_camera_of_its_own_without_touching_the_bridge(self):
         self.two_cameras()
         bridge_written = worker.BRIDGE.stat().st_mtime_ns
-        made = worker.dispatch({"action": "mixadd", "ids": ["fixed-id", "garden-id"], "name": "Voor en achter", "password": "mix-camera-1"})
-        self.assertEqual(made, {"name": "Voor en achter"})
+        made = worker.dispatch({"action": "mixadd", "ids": ["fixed-id", "garden-id"], "name": "Front and Back", "password": "mix-camera-1"})
+        self.assertEqual(made, {"name": "Front and Back"})
         cam = worker.read(worker.ONVIF)["devices"][-1]
         path = "cam-" + cam["name"]
         self.assertRegex(path, "^" + worker.MIXES[2:])
@@ -164,11 +164,11 @@ class CameraChanges(unittest.TestCase):
                                              "width": 1280, "height": 360, "framerate": 15, "bitrate": 1500})
         self.assertNotIn("mix", device_config(cam)["devices"][0])
         media = worker.read(worker.MEDIA)
-        self.assertEqual(media["paths"][path]["runOnDemand"], "python3 -IB /app/mixer.py %s cam-keuken-camera cam-tuin" % path)
+        self.assertEqual(media["paths"][path]["runOnDemand"], "python3 -IB /app/mixer.py %s cam-kitchen-camera cam-garden" % path)
         self.assertIn({"user": "test", "pass": "mix-camera-1", "permissions": [{"action": "read", "path": path}]}, media["authInternalUsers"])
         # A new bridge file would restart every camera. A mix is nothing to the bridge.
         self.assertEqual(worker.BRIDGE.stat().st_mtime_ns, bridge_written)
-        publishing = {"cam-keuken-camera"}
+        publishing = {"cam-kitchen-camera"}
         asked = []
         def describe(asked_path, username, password, timeout=6):
             asked.append(asked_path)
@@ -179,21 +179,21 @@ class CameraChanges(unittest.TestCase):
             shown = {c["name"]: c for c in worker.status()["cameras"]}
             # The overview does not ask for the mix itself: that would start it. It follows its cameras.
             self.assertNotIn(path, asked)
-            self.assertEqual((shown["Voor en achter"]["live"], shown["Voor en achter"]["parts"], shown["Voor en achter"]["kind"]),
-                             (True, ["Keuken camera", "Tuin"], "MIX"))
-            self.assertIsNone(shown["Tuin"]["parts"])
-            with self.assertRaisesRegex(worker.Problem, "niet gestart"):
+            self.assertEqual((shown["Front and Back"]["live"], shown["Front and Back"]["parts"], shown["Front and Back"]["kind"]),
+                             (True, ["Kitchen camera", "Garden"], "MIX"))
+            self.assertIsNone(shown["Garden"]["parts"])
+            with self.assertRaisesRegex(worker.Problem, "did not start"):
                 worker.dispatch({"action": "view", "id": cam["uuid"]})
             publishing.add(path)
             self.assertEqual(worker.dispatch({"action": "view", "id": cam["uuid"]}), {"url": "/live/" + path + "/index.m3u8"})
-        for refused, wrong in (("deel van een ander", ["fixed-id", cam["uuid"]]), ("twee tot vier", ["fixed-id"])):
+        for refused, wrong in (("part of another mix", ["fixed-id", cam["uuid"]]), ("two to four", ["fixed-id"])):
             with self.assertRaisesRegex(worker.Problem, refused):
-                worker.dispatch({"action": "mixadd", "ids": wrong, "name": "Nog een", "password": "mix-camera-2"})
-        with self.assertRaisesRegex(worker.Problem, "al een camera met deze naam"):
-            worker.dispatch({"action": "mixadd", "ids": ["fixed-id", "garden-id"], "name": "voor en achter", "password": "mix-camera-2"})
-        with self.assertRaisesRegex(worker.Problem, "deel van het samengestelde beeld Voor en achter"):
+                worker.dispatch({"action": "mixadd", "ids": wrong, "name": "Another mix", "password": "mix-camera-2"})
+        with self.assertRaisesRegex(worker.Problem, "already uses this name"):
+            worker.dispatch({"action": "mixadd", "ids": ["fixed-id", "garden-id"], "name": "front and back", "password": "mix-camera-2"})
+        with self.assertRaisesRegex(worker.Problem, "part of the camera mix Front and Back"):
             worker.dispatch({"action": "remove", "id": "garden-id"})
-        self.assertEqual(worker.dispatch({"action": "pause", "id": cam["uuid"], "paused": True}), {"name": "Voor en achter", "paused": True})
+        self.assertEqual(worker.dispatch({"action": "pause", "id": cam["uuid"], "paused": True}), {"name": "Front and Back", "paused": True})
         self.assertIs(worker.read(worker.ONVIF)["devices"][-1]["paused"], True)
         # The next camera takes its settings from a camera, not from the mix, and gets a number of its own.
         worker.change("add", self.req)
@@ -201,18 +201,18 @@ class CameraChanges(unittest.TestCase):
         self.assertEqual((worker.read(worker.MEDIA)["paths"]["cam-" + added["name"]], added["ports"]["soap"]), ({}, 18084))
         worker.change("remove", {"id": added["uuid"]})
         bridge_written = worker.BRIDGE.stat().st_mtime_ns
-        self.assertEqual(worker.dispatch({"action": "remove", "id": cam["uuid"]}), {"name": "Voor en achter", "removed": True})
+        self.assertEqual(worker.dispatch({"action": "remove", "id": cam["uuid"]}), {"name": "Front and Back", "removed": True})
         self.assertEqual((worker.read(worker.ONVIF), worker.read(worker.MEDIA)), (self.onvif, self.media))
         self.assertEqual(worker.BRIDGE.stat().st_mtime_ns, bridge_written)
         self.assertFalse(worker.PENDING.exists())
 
     def test_camera_server_config_uses_onvif_fields(self):
-        cam = dict(self.onvif["devices"][0], kind="DISPLAY", display_name="Woonkamer",
+        cam = dict(self.onvif["devices"][0], kind="DISPLAY", display_name="Living Room",
                    info=worker.product_info({"firmware": "1"}, "DISPLAY"))
         dev = device_config(cam)["devices"][0]
         self.assertNotIn("kind", dev)
         self.assertNotIn("display_name", dev)
-        self.assertEqual((dev["name"], dev["info"]), ("Woonkamer", {"model": "Nest Hub", "manufacturer": "Google", "firmware": "1"}))
+        self.assertEqual((dev["name"], dev["info"]), ("Living Room", {"model": "Nest Hub", "manufacturer": "Google", "firmware": "1"}))
         self.assertEqual(dev["ports"], {"soap": 80, "rtsp": 554})
         self.assertEqual(dev["uuid"], cam["uuid"])
 
@@ -259,7 +259,7 @@ class CameraChanges(unittest.TestCase):
             self.assertTrue(runtime.LOG.read_text().endswith(" next\n"))
 
     def test_pause_keeps_the_camera_in_every_file_and_out_of_the_bridge(self):
-        self.assertEqual(worker.dispatch({"action": "pause", "id": "fixed-id", "paused": True}), {"name": "Keuken camera", "paused": True})
+        self.assertEqual(worker.dispatch({"action": "pause", "id": "fixed-id", "paused": True}), {"name": "Kitchen camera", "paused": True})
         self.assertIs(worker.read(worker.ONVIF)["devices"][0]["paused"], True)
         self.assertIs(worker.read(worker.BRIDGE)["cameras"][0]["paused"], True)
         self.assertNotIn("paused", device_config(worker.read(worker.ONVIF)["devices"][0])["devices"][0])
@@ -267,10 +267,10 @@ class CameraChanges(unittest.TestCase):
         before = worker.BRIDGE.stat().st_mtime_ns
         worker.dispatch({"action": "pause", "id": "fixed-id", "paused": True})  # Already paused: nothing restarts.
         self.assertEqual(worker.BRIDGE.stat().st_mtime_ns, before)
-        self.assertEqual(worker.dispatch({"action": "pause", "id": "fixed-id", "paused": False}), {"name": "Keuken camera", "paused": False})
+        self.assertEqual(worker.dispatch({"action": "pause", "id": "fixed-id", "paused": False}), {"name": "Kitchen camera", "paused": False})
         self.assertEqual((worker.read(worker.ONVIF), worker.read(worker.BRIDGE)), (self.onvif, self.bridge))
         # A pause that cannot be applied is undone, without waiting for a camera that is meant to be offline.
-        with patch.object(worker, "ready", side_effect=[worker.Problem("start mislukt"), None]) as ready:
+        with patch.object(worker, "ready", side_effect=[worker.Problem("start failed"), None]) as ready:
             with self.assertRaises(worker.Problem):
                 worker.dispatch({"action": "pause", "id": "fixed-id", "paused": True})
         self.assertEqual(ready.call_args_list[-1].args, (None,))
@@ -283,17 +283,17 @@ class CameraChanges(unittest.TestCase):
         runtime.session("2026/11/26 10:00:00 INF [RTSP] [conn 127.0.0.1:51064] opened\n")
         self.assertEqual(runtime.sessions, {})
         for state in ("connecting", "live", "renewing", "live"):  # Renewing a session keeps the video.
-            say('"Keuken camera"', state)
-        since = runtime.sessions["Keuken camera"]["since"]
+            say('"Kitchen camera"', state)
+        since = runtime.sessions["Kitchen camera"]["since"]
         self.assertAlmostEqual(since, time.time(), delta=5)
-        self.assertEqual(runtime.sessions["Keuken camera"], {"state": "live", "since": since, "drops": 0})
+        self.assertEqual(runtime.sessions["Kitchen camera"], {"state": "live", "since": since, "drops": 0})
         for state in ("failed", "backoff", "connecting"):
-            say('"Keuken camera"', state)
+            say('"Kitchen camera"', state)
         say("device-0123", "live")
-        self.assertEqual(runtime.sessions["Keuken camera"], {"state": "connecting", "since": since, "drops": 1})
+        self.assertEqual(runtime.sessions["Kitchen camera"], {"state": "connecting", "since": since, "drops": 1})
         self.assertEqual(runtime.sessions["device-0123"]["state"], "live")
         # The admin page finds each camera's session by its stream path.
-        self.assertEqual(worker.sessions({"streams": runtime.sessions})["cam-keuken-camera"]["drops"], 1)
+        self.assertEqual(worker.sessions({"streams": runtime.sessions})["cam-kitchen-camera"]["drops"], 1)
         self.assertEqual(worker.sessions({}), {})
 
     def test_update_is_offered_only_for_a_newer_release(self):
@@ -332,7 +332,7 @@ class CameraChanges(unittest.TestCase):
         with patch.multiple(worker, read=lambda p: state if p == worker.STATE else read(p), test_stream=measure):
             worker.fit_profiles(done)  # No video yet.
             self.assertEqual((measured, done), ([], set()))
-            state["streams"] = {"Keuken camera": {"state": "live"}}
+            state["streams"] = {"Kitchen camera": {"state": "live"}}
             worker.fit_profiles(done)  # The same shape in a smaller size: left alone.
             self.assertEqual((measured, size()), ([cam["uuid"]], before))
             worker.fit_profiles(done)
@@ -350,20 +350,20 @@ class CameraChanges(unittest.TestCase):
             {"action": "cast", "id": cam["uuid"], "address": address, "origin": origin})
         with patch.object(worker, "reader_status", return_value=200), patch.object(cast, "play", lambda *args: played.append(args)):
             for wrong in (None, 7, "x", "8.8.8.8", "127.0.0.1"):
-                with self.assertRaisesRegex(worker.Problem, "Kies een cast-apparaat"):
+                with self.assertRaisesRegex(worker.Problem, "Choose a Cast device"):
                     ask(wrong)
             self.assertEqual((ask("192.168.1.30"), len(played)), ({}, 1))
         address, url, title = played[0]
-        self.assertEqual((address, title, url.split("/cast/")[0]), ("192.168.1.30", "Keuken camera", "http://192.168.1.5:8780"))
+        self.assertEqual((address, title, url.split("/cast/")[0]), ("192.168.1.30", "Kitchen camera", "http://192.168.1.5:8780"))
         path, key, part = web.CAST.fullmatch(urlsplit(url).path).groups()
         with patch.object(web, "MEDIA_KEY", "k3y"):
-            self.assertEqual((path, key, part), ("cam-keuken-camera", web.cast_key(path), "index.m3u8"))
+            self.assertEqual((path, key, part), ("cam-kitchen-camera", web.cast_key(path), "index.m3u8"))
         def refuse(*args):
             raise cast.Refused("LOAD_FAILED")
         with patch.object(worker, "reader_status", return_value=200), patch.object(cast, "play", refuse):
-            with self.assertRaisesRegex(worker.Problem, "speelt het beeld niet af\\.$"):
+            with self.assertRaisesRegex(worker.Problem, "did not play the video\\.$"):
                 ask("192.168.1.30")
-            with self.assertRaisesRegex(worker.Problem, "via het IP-adres"):  # A cast device does not know a name of the home.
+            with self.assertRaisesRegex(worker.Problem, "using this system's IP address"):  # A cast device does not know a name of the home.
                 ask("192.168.1.30", "https://nest.example")
 
     def test_cast_device_is_found_and_told_to_play_and_to_stop(self):
@@ -372,10 +372,10 @@ class CameraChanges(unittest.TestCase):
         text = lambda *items: b"".join(bytes([len(item)]) + item.encode() for item in items)
         service = b"\xc0\x0c"  # The rest of the name is at place 12 of the packet.
         answer = (struct.pack(">HHHHHH", 0, 0x8400, 0, 1, 0, 2) + record(label(cast.SERVICE) + b"\0", 12, label("Hub") + service)
-                  + record(label("Hub") + service, 16, text("fn=Keuken Display", "md=Google Nest Hub", "ca=231941"))
+                  + record(label("Hub") + service, 16, text("fn=Kitchen Display", "md=Google Nest Hub", "ca=231941"))
                   + record(label("Groep") + service, 16, text("fn=Alle speakers", "ca=199172")))  # Sound only.
         self.assertEqual(cast.devices(answer, "192.168.1.30"),
-                         [{"name": "Keuken Display", "model": "Google Nest Hub", "address": "192.168.1.30"}])
+                         [{"name": "Kitchen Display", "model": "Google Nest Hub", "address": "192.168.1.30"}])
         heard, finished = [], threading.Semaphore(0)
         apps = [{"appId": cast.PLAYER, "transportId": "t-1", "sessionId": "s-1"}, {"appId": "other", "sessionId": "s-2"}]
 
@@ -410,13 +410,13 @@ class CameraChanges(unittest.TestCase):
         # No TLS here: the certificate of a cast device is its own and is not checked.
         with patch.object(cast.socket, "create_connection", reach), \
                 patch.object(cast.ssl.SSLContext, "wrap_socket", lambda self, sock: sock):
-            cast.play("192.168.1.30", "http://nas/cast/a/index.m3u8", "Tuin")
+            cast.play("192.168.1.30", "http://nas/cast/a/index.m3u8", "Garden")
             self.assertEqual([data["type"] for _, data in heard], ["CONNECT", "LAUNCH", "PONG", "CONNECT", "LOAD"])
             self.assertEqual(heard[-1][1]["media"], {
                 "contentId": "http://nas/cast/a/index.m3u8", "contentType": "application/x-mpegURL", "streamType": "LIVE",
-                "metadata": {"metadataType": 0, "title": "Tuin"}})
+                "metadata": {"metadataType": 0, "title": "Garden"}})
             with self.assertRaises(cast.Refused):
-                cast.play("192.168.1.30", "http://nas/bad", "Tuin")
+                cast.play("192.168.1.30", "http://nas/bad", "Garden")
             for _ in range(2):
                 self.assertTrue(finished.acquire(timeout=5))
             heard.clear()
@@ -430,23 +430,23 @@ class CameraChanges(unittest.TestCase):
         req = {"action": "view", "id": cam["uuid"]}
         with patch.object(worker, "reader_status", return_value=404):
             self.assertIs(worker.source_live(cam), False)
-            with self.assertRaisesRegex(worker.Problem, "geen video van Keuken camera"):
+            with self.assertRaisesRegex(worker.Problem, "no video from Kitchen camera"):
                 worker.dispatch(req)
         with patch.object(worker, "reader_status", return_value=200):
-            self.assertEqual(worker.dispatch(req)["url"], "/live/cam-keuken-camera/index.m3u8")
+            self.assertEqual(worker.dispatch(req)["url"], "/live/cam-kitchen-camera/index.m3u8")
         with patch.object(worker, "reader_status", side_effect=TimeoutError):
             self.assertIsNone(worker.source_live(cam))
 
     def test_rename_keeps_network_identity_and_service(self):
-        worker.change("rename", {"id": "fixed-id", "name": "Camera keuken", "previous": "Keuken camera"})
+        worker.change("rename", {"id": "fixed-id", "name": "Kitchen view", "previous": "Kitchen camera"})
         generated = worker.read(worker.ONVIF)["devices"][0]
-        self.assertEqual(generated["display_name"], "Camera keuken")
+        self.assertEqual(generated["display_name"], "Kitchen view")
         original = self.onvif["devices"][0]
         for field in ("uuid", "mac", "streams", "auth"):
             self.assertEqual(original[field], generated[field])
         self.assertEqual(self.bridge, worker.read(worker.BRIDGE))
         with self.assertRaises(worker.Problem):
-            worker.change("rename", {"id": "fixed-id", "previous": "Keuken camera", "name": "Oude invoer"})
+            worker.change("rename", {"id": "fixed-id", "previous": "Kitchen camera", "name": "Stale entry"})
 
     def test_add_and_retry_all_layers(self):
         worker.change("add", self.req)
@@ -481,7 +481,7 @@ class CameraChanges(unittest.TestCase):
         self.assertIn("nest%40%231234@", cam["streams"][0]["rtsp"])
         rules = worker.read(worker.MEDIA)["authInternalUsers"]
         self.assertFalse(any(u["user"] == "test" and u["pass"] == "fixture" for u in rules))
-        self.assertEqual(rules[-1]["permissions"], [{"action": "read", "path": "cam-keuken-camera"}])
+        self.assertEqual(rules[-1]["permissions"], [{"action": "read", "path": "cam-kitchen-camera"}])
 
     def test_password_rollback(self):
         with patch.object(worker, "confirm_reader", side_effect=[worker.Problem("test"), None]):
@@ -494,12 +494,12 @@ class CameraChanges(unittest.TestCase):
     def test_remove_clears_every_layer_and_keeps_the_publisher(self):
         worker.change("add", self.req)
         added = worker.read(worker.ONVIF)["devices"][-1]
-        self.assertEqual(worker.change("remove", {"id": "fixed-id"}), {"name": "Keuken camera", "removed": True})
+        self.assertEqual(worker.change("remove", {"id": "fixed-id"}), {"name": "Kitchen camera", "removed": True})
         self.assertEqual(worker.read(worker.ONVIF)["devices"], [added])
         self.assertEqual([c["device_id"] for c in worker.read(worker.BRIDGE)["cameras"]], [self.dev["device_id"]])
         media = worker.read(worker.MEDIA)
         self.assertEqual(list(media["paths"]), ["cam-" + added["name"]])
-        self.assertFalse(any(rule["path"] == "cam-keuken-camera" for u in media["authInternalUsers"] for rule in u["permissions"]))
+        self.assertFalse(any(rule["path"] == "cam-kitchen-camera" for u in media["authInternalUsers"] for rule in u["permissions"]))
         worker.change("remove", {"id": added["uuid"]})
         media = worker.read(worker.MEDIA)
         # The next camera finds its publisher again, even with no camera left to copy from.
@@ -514,7 +514,7 @@ class CameraChanges(unittest.TestCase):
         def ready(cam=None):
             waits.append(cam)
             if len(waits) == 1:
-                raise worker.Problem("start mislukt")
+                raise worker.Problem("start failed")
         with patch.object(worker, "ready", ready), self.assertRaises(worker.Problem):
             worker.change("remove", {"id": "fixed-id"})
         self.assertEqual(waits, [None, None])
@@ -523,7 +523,7 @@ class CameraChanges(unittest.TestCase):
         self.assertFalse(worker.PENDING.exists())
 
     def test_failed_add_restores_previous_config(self):
-        with patch.object(worker, "ready", side_effect=[worker.Problem("start mislukt"), None]):
+        with patch.object(worker, "ready", side_effect=[worker.Problem("start failed"), None]):
             with self.assertRaises(worker.Problem):
                 worker.change("add", self.req)
         for path, expected in [(worker.BRIDGE, self.bridge), (worker.ONVIF, self.onvif), (worker.MEDIA, self.media)]:

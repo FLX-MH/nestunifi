@@ -54,7 +54,7 @@ class Wizard(unittest.TestCase):
         os.chdir(tmp.name)
         self.addCleanup(os.chdir, here)
         self.google = Google()
-        self.devices = [{"device_id": "enterprises/p/devices/a", "type": "CAMERA", "name": "Tuin",
+        self.devices = [{"device_id": "enterprises/p/devices/a", "type": "CAMERA", "name": "Garden",
                          "protocols": ["WEB_RTC"]}]
         for target, options in [(worker, {"ready": lambda cam=None: None, "inventory": lambda: self.devices,
                                           "test_stream": lambda req: {"live": False}}),
@@ -84,7 +84,7 @@ class Wizard(unittest.TestCase):
         url, state = self.consent("cloud")
         self.assertTrue(url.startswith("https://accounts.google.com/o/oauth2/v2/auth?"))
         self.assertIn("cloud-platform", url)
-        with self.assertRaisesRegex(worker.Problem, "laatste poging"):
+        with self.assertRaisesRegex(worker.Problem, "latest attempt"):
             self.ask("code", code="4/abcdefgh", state="forged")
         done = self.ask("code", code="4/abcdefgh", state=state)
         self.assertEqual((done["cloud"], done["topic"]), (True, "projects/home-123/topics/" + google_api.NAME))
@@ -95,12 +95,12 @@ class Wizard(unittest.TestCase):
         topic = google_api.PUBSUB + "projects/home-123/topics/" + google_api.NAME
         self.assertEqual(self.google.policies[topic]["bindings"],
                          [{"role": "roles/pubsub.publisher", "members": [google_api.PUBLISHER]}])
-        with self.assertRaisesRegex(worker.Problem, "verlopen"):
+        with self.assertRaisesRegex(worker.Problem, "expired"):
             self.ask("code", code="4/abcdefgh", state=state)
 
         with self.assertRaises(worker.Problem):
             self.ask("consent", kind="link")
-        with self.assertRaisesRegex(worker.Problem, "Google Cloud-project"):
+        with self.assertRaisesRegex(worker.Problem, "Google Cloud project"):
             self.ask("project", project="home-123")
         self.ask("project", project=PROJECT.upper())
         url, state = self.consent("link")
@@ -109,10 +109,10 @@ class Wizard(unittest.TestCase):
         self.assertEqual(worker.read(worker.TOKENS)["refresh_token"], "refresh")
 
         found = self.ask("discover")["available"]
-        self.ask("add", id=found[0]["id"], name="Tuin", password="tuin-camera-1")
+        self.ask("add", id=found[0]["id"], name="Garden", password="garden-camera-1")
         cam = worker.read(worker.ONVIF)["devices"][0]
         path = "cam-" + cam["name"]
-        self.assertEqual(cam["streams"][0]["rtsp"], "rtsp://nestunifi:tuin-camera-1@mediamtx:8554/" + path)
+        self.assertEqual(cam["streams"][0]["rtsp"], "rtsp://nestunifi:garden-camera-1@mediamtx:8554/" + path)
         self.assertEqual(cam["info"], {"firmware": "NestUnifi", "manufacturer": "Google", "model": "Nest Cam"})
         bridge, media = worker.read(worker.BRIDGE), worker.read(worker.MEDIA)
         self.assertEqual(bridge["cameras"][0]["event"], {"linger": "60s"})
@@ -153,7 +153,7 @@ class Wizard(unittest.TestCase):
         self.ask("code", code="4/abcdefgh", state=self.consent("cloud")[1])
         self.ask("project", project=PROJECT)
         self.ask("code", code="4/ijklmnop", state=self.consent("link")[1])
-        self.ask("add", id=self.ask("discover")["available"][0]["id"], name="Tuin", password="tuin-camera-1")
+        self.ask("add", id=self.ask("discover")["available"][0]["id"], name="Garden", password="garden-camera-1")
         worker.replace(worker.ONVIF.parent / "addresses.json", {"02:aa:bb:cc:dd:ee": "192.168.1.40"})
 
     def fresh_installation(self):
@@ -174,16 +174,16 @@ class Wizard(unittest.TestCase):
                        {"nestunifi": 1, "files": dict(saved["files"], **{"onvif/config.yaml": {"devices": []}})},
                        {"nestunifi": 1, "files": dict(saved["files"], **{"bridge/config.yaml": dict(
                            saved["files"]["bridge/config.yaml"], media={"rtsp_base_url": "rtsp://bridge:x@192.0.2.1:8554"})})}):
-            with self.assertRaisesRegex(worker.Problem, "geen back-up|onvolledig"):
+            with self.assertRaisesRegex(worker.Problem, "not a NestUnifi backup|incomplete"):
                 self.ask("restore", backup=broken)
-        with self.assertRaisesRegex(worker.Problem, "onvolledig"):
+        with self.assertRaisesRegex(worker.Problem, "incomplete"):
             self.ask("restore", backup={"nestunifi": 1, "files": dict(saved["files"], **{"admin/notify.json": {"url": "file:///etc/passwd"}})})
         # The mixer's password becomes part of a command line, so only the kind NestUnifi makes itself comes back.
         unsafe = json.loads(json.dumps(saved))
         for user in unsafe["files"]["media/mediamtx.yml"]["authInternalUsers"]:
             if user["user"] == worker.MIXER:
                 user["pass"] = "x -f null -y /state/private/owned"
-        with self.assertRaisesRegex(worker.Problem, "onvolledig"):
+        with self.assertRaisesRegex(worker.Problem, "incomplete"):
             self.ask("restore", backup=unsafe)
         self.assertFalse(worker.TOKENS.exists())
         # A hook in the media configuration would run a command. Only NestUnifi's own fields come back.
@@ -196,13 +196,13 @@ class Wizard(unittest.TestCase):
             self.assertEqual(worker.read(path), expected, name)
         self.assertNotIn("runOnInit", worker.read(worker.MEDIA))
         self.assertFalse(worker.PENDING.exists())
-        with self.assertRaisesRegex(worker.Problem, "zonder camera"):
+        with self.assertRaisesRegex(worker.Problem, "without cameras"):
             self.ask("restore", backup=saved)
 
     def test_backup_brings_a_mix_back_with_a_command_of_nestunifi_itself(self):
-        self.devices.append({"device_id": "enterprises/p/devices/b", "type": "CAMERA", "name": "Oprit", "protocols": ["WEB_RTC"]})
+        self.devices.append({"device_id": "enterprises/p/devices/b", "type": "CAMERA", "name": "Driveway", "protocols": ["WEB_RTC"]})
         self.linked_with_camera()
-        self.ask("add", id=self.ask("discover")["available"][0]["id"], name="Oprit", password="oprit-camera-1")
+        self.ask("add", id=self.ask("discover")["available"][0]["id"], name="Driveway", password="driveway-camera-1")
         parts = [c["uuid"] for c in worker.read(worker.ONVIF)["devices"]]
         self.ask("mixadd", ids=parts, name="Buiten", password="mix-camera-1")
         # Connecting Google Cloud again gives every camera its motion address. A mix has none and is left alone.
@@ -217,7 +217,7 @@ class Wizard(unittest.TestCase):
                        {"streams": [dict(mix["streams"][0], rtsp="rtsp://mediamtx:8554/cam-other")]}):
             devices = saved["files"]["onvif/config.yaml"]["devices"]
             wrong = dict(saved["files"], **{"onvif/config.yaml": {"devices": devices[:-1] + [dict(devices[-1], **broken)]}})
-            with self.assertRaisesRegex(worker.Problem, "onvolledig"):
+            with self.assertRaisesRegex(worker.Problem, "incomplete"):
                 self.ask("restore", backup={"nestunifi": 1, "files": wrong})
         saved["files"]["media/mediamtx.yml"]["paths"][path] = {"runOnDemand": "touch /tmp/owned"}
         self.assertEqual(self.ask("restore", backup=saved)["cameras"], 2)
@@ -229,7 +229,7 @@ class Wizard(unittest.TestCase):
         saved = self.ask("backup")
         self.fresh_installation()
         before = {path: path.read_text() for path, _ in worker.BACKUP.values() if path.exists()}
-        with patch.object(worker, "ready", side_effect=[worker.Problem("start mislukt"), None]):
+        with patch.object(worker, "ready", side_effect=[worker.Problem("failed to start"), None]):
             with self.assertRaises(worker.Problem):
                 self.ask("restore", backup=saved)
         self.assertEqual({path: path.read_text() for path, _ in worker.BACKUP.values() if path.exists()},
@@ -299,23 +299,23 @@ class Wizard(unittest.TestCase):
                 camera["delivered"] = "2026-11-26T10:00:00Z"
             return 200, b""
         with patch.object(worker, "camera_call", call), patch.object(worker.time, "sleep", lambda s: None):
-            with self.assertRaisesRegex(worker.Problem, "Geen recorder luistert"):
+            with self.assertRaisesRegex(worker.Problem, "No recorder is listening"):
                 self.ask("motiontest", id=cam["uuid"])
             camera.update(listeners=1, active=True)
-            with self.assertRaisesRegex(worker.Problem, "al beweging"):
+            with self.assertRaisesRegex(worker.Problem, "already detecting motion"):
                 self.ask("motiontest", id=cam["uuid"])
             camera.update(active=False)
             self.assertEqual(self.ask("motiontest", id=cam["uuid"]), {"delivered": True})
             camera.update(hears=False)
             self.assertEqual(self.ask("motiontest", id=cam["uuid"]), {"delivered": False})
         with patch.object(worker, "camera_call", lambda *a, **k: (None, b"")):
-            with self.assertRaisesRegex(worker.Problem, "niet aan"):
+            with self.assertRaisesRegex(worker.Problem, "are disabled"):
                 self.ask("motiontest", id=cam["uuid"])
 
     def test_webhook_hears_each_new_detection_once(self):
         self.linked_with_camera()
         for bad in ("ftp://example.com/x", "file:///etc/passwd", "http://", "https://example.com/a b", "x" * 600):
-            with self.assertRaisesRegex(worker.Problem, "webadres"):
+            with self.assertRaisesRegex(worker.Problem, "URL"):
                 self.ask("notify", url=bad, events=[], health=False)
         with self.assertRaises(worker.Problem):
             self.ask("notify", url="", events=["earthquake"])
@@ -332,7 +332,7 @@ class Wizard(unittest.TestCase):
             detected.update(chime="t2", person="t2")
             look()
             look()
-            self.assertEqual(sent, [("chime", "Tuin", "Er wordt aangebeld bij Tuin.", "Tuin")])
+            self.assertEqual(sent, [("chime", "Garden", "Someone rang the doorbell at Garden.", "Garden")])
             detected.update(chime="t3")
             look()  # Within half a minute of the last message.
             self.assertEqual(len(sent), 1)
@@ -356,34 +356,34 @@ class Wizard(unittest.TestCase):
         with http.server.HTTPServer(("127.0.0.1", 0), Receiver) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             base = "http://127.0.0.1:%d" % server.server_port
-            with self.assertRaisesRegex(worker.Problem, "Vul eerst"):
+            with self.assertRaisesRegex(worker.Problem, "Enter and save"):
                 self.ask("notifytest")
             self.ask("notify", url=base + "/hook", events=[], health=True)
             self.ask("notifytest")
-            worker.send_notice(base + "/hook", "chime", "Voordeur", "Er wordt aangebeld bij Voordeur.", "Voordeur")
+            worker.send_notice(base + "/hook", "chime", "Front Door", "Someone rang the doorbell at Front Door.", "Front Door")
             self.ask("notify", url=base + "/gone", events=[], health=True)
-            with self.assertRaisesRegex(worker.Problem, r"niet aangekomen \(HTTP 404\)"):
+            with self.assertRaisesRegex(worker.Problem, r"notification failed \(HTTP 404\)"):
                 self.ask("notifytest")
             server.shutdown()
         (path, kind, test), (_, _, chime) = got[:2]
         self.assertEqual((path, kind, test["event"], test["title"]), ("/hook", "application/json", "test", "NestUnifi"))
         self.assertEqual({k: chime[k] for k in ("title", "message", "text", "content", "event", "camera")},
-                         {"title": "Voordeur", "message": "Er wordt aangebeld bij Voordeur.", "event": "chime", "camera": "Voordeur",
-                          "text": "Er wordt aangebeld bij Voordeur.", "content": "Er wordt aangebeld bij Voordeur."})
+                         {"title": "Front Door", "message": "Someone rang the doorbell at Front Door.", "event": "chime", "camera": "Front Door",
+                          "text": "Someone rang the doorbell at Front Door.", "content": "Someone rang the doorbell at Front Door."})
         self.assertRegex(chime["time"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 
     def test_problems_are_reported_once_they_last_and_when_they_end(self):
         sent, state = [], {}
         check = lambda problems, now: worker.watch_health(state, problems, lambda *message: sent.append(message), now)
-        down = {"camera:1": ("Tuin geeft geen beeld.", "Tuin geeft weer beeld."), "update:2026.12.01": ("Nieuwe versie.", None)}
+        down = {"camera:1": ("Garden has no video.", "Garden is streaming video again."), "update:2026.12.01": ("New version.", None)}
         check(down, 0)
         check(down, worker.HOLD - 1)
         self.assertEqual(sent, [])
         check(down, worker.HOLD)
         check(down, worker.HOLD + 60)
-        self.assertEqual(sent, [("problem", "NestUnifi", "Tuin geeft geen beeld."), ("problem", "NestUnifi", "Nieuwe versie.")])
+        self.assertEqual(sent, [("problem", "NestUnifi", "Garden has no video."), ("problem", "NestUnifi", "New version.")])
         check({}, worker.HOLD + 120)
-        self.assertEqual(sent[2:], [("resolved", "NestUnifi", "Tuin geeft weer beeld.")])
+        self.assertEqual(sent[2:], [("resolved", "NestUnifi", "Garden is streaming video again.")])
         check({"camera:1": down["camera:1"]}, 1000)
         check({}, 1060)  # Over before it lasted: never mentioned.
         self.assertEqual(len(sent), 3)
@@ -403,7 +403,7 @@ class Wizard(unittest.TestCase):
             worker.link_check.update(until=time.monotonic() + 60, value="revoked")
             problems = worker.health_problems()
             self.assertEqual(set(problems), {"update:2026.12.01", "camera:" + cam["uuid"], "events", "google"})
-            self.assertEqual(problems["camera:" + cam["uuid"]], ("Tuin geeft geen beeld.", "Tuin geeft weer beeld."))
+            self.assertEqual(problems["camera:" + cam["uuid"]], ("Garden has no video.", "Garden is streaming video again."))
 
     def test_diagnostics_show_states_and_log_without_secrets(self):
         self.linked_with_camera()
@@ -413,21 +413,21 @@ class Wizard(unittest.TestCase):
                             newer_version=lambda: None, motion=lambda address: None):
             worker.replace(worker.STATE, {"cameras": {cam["uuid"]: {"online": True, "ip": "192.168.1.40"}},
                                           "bridge": True, "idle": False, "media": True, "web": True})
-            worker.LOG.with_suffix(".old").write_text("oud\n")
-            worker.LOG.write_text("publishing to rtsp://bridge:%s@127.0.0.1:8554/cam-x\nreader tuin-camera-1 accepted\n"
+            worker.LOG.with_suffix(".old").write_text("old\n")
+            worker.LOG.write_text("publishing to rtsp://bridge:%s@127.0.0.1:8554/cam-x\nreader garden-camera-1 accepted\n"
                                   "token refresh\nrtsp://other:pass@host/x\n" % media["authInternalUsers"][0]["pass"])
             report = self.ask("diagnose")
         text = json.dumps(report)
-        for secret in ("tuin-camera-1", media["authInternalUsers"][0]["pass"], media["hlsCDNSecret"], "GOCSPX-0123456789abcdef",
+        for secret in ("garden-camera-1", media["authInternalUsers"][0]["pass"], media["hlsCDNSecret"], "GOCSPX-0123456789abcdef",
                        "geheim-onderwerp", "other:pass", '"refresh"', CLIENT):
             self.assertNotIn(secret, text, secret)
-        self.assertEqual(report["log"], ["oud", "publishing to rtsp://***@127.0.0.1:8554/cam-x", "reader *** accepted",
+        self.assertEqual(report["log"], ["old", "publishing to rtsp://***@127.0.0.1:8554/cam-x", "reader *** accepted",
                                          "token ***", "rtsp://***@host/x"])  # the stand-in refresh token is "refresh"
         self.assertEqual((report["services"], report["google"], report["setup"]),
                          ({"bridge": True, "idle": False, "media": True, "web": True}, "ok",
                           {"client": True, "cloud": True, "linked": True, "cameras": 1}))
         self.assertEqual(report["notify"], {"on": True, "events": ["chime"], "health": True})
-        self.assertEqual((report["cameras"][0]["name"], report["cameras"][0]["ip"], report["cameras"][0]["live"]), ("Tuin", "192.168.1.40", True))
+        self.assertEqual((report["cameras"][0]["name"], report["cameras"][0]["ip"], report["cameras"][0]["live"]), ("Garden", "192.168.1.40", True))
         self.assertFalse({"id", "username", "still"} & report["cameras"][0].keys())
 
     def test_first_start_is_written_once_and_ready_for_the_media_server(self):

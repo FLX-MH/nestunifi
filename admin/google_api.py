@@ -43,7 +43,7 @@ def send(method, url, token=None, body=None, form=None, timeout=25):
     except urllib.error.HTTPError as exc:
         status, raw = exc.code, exc.read()
     except OSError:
-        raise Failure("Google is vanaf dit systeem niet bereikbaar. Controleer de internetverbinding en probeer het opnieuw.")
+        raise Failure("This system cannot reach Google. Check the internet connection and try again.")
     try:
         answer = json.loads(raw or b"{}")
     except ValueError:
@@ -65,7 +65,7 @@ def call(step, method, url, token, body=None, accept=(200,), until=None):
         if status in accept:
             return answer
         if until is None or status not in SETTLING or time.monotonic() > until:
-            raise Failure(step + " is niet gelukt. Google meldt: " + (reason(answer) or "HTTP " + str(status)))
+            raise Failure(step + " failed. Google reports: " + (reason(answer) or "HTTP " + str(status)))
         time.sleep(4)
 
 
@@ -88,8 +88,8 @@ def exchange(client_id, client_secret, redirect, code):
         "client_id": client_id, "client_secret": client_secret, "code": code,
         "grant_type": "authorization_code", "redirect_uri": redirect})
     if status != 200 or not answer.get("access_token"):
-        raise Failure("Google heeft de koppeling geweigerd (" + (reason(answer) or "HTTP " + str(status)) +
-                      "). Controleer client-ID, clientgeheim en redirect-URI en start de koppeling opnieuw.")
+        raise Failure("Google denied authorization (" + (reason(answer) or "HTTP " + str(status)) +
+                      "). Check the client ID, client secret, and redirect URI, then restart authorization.")
     return answer
 
 
@@ -128,28 +128,28 @@ def provision(token, client_id, known_account=None, patience=150):
     """
     number = client_id.split("-", 1)[0]
     until = time.monotonic() + patience
-    step = "API's aanzetten"
+    step = "Enabling APIs"
     job = call(step, "POST", USAGE + "projects/" + number + "/services:batchEnable", token, {"serviceIds": SERVICES})
     while not job.get("done"):
         if time.monotonic() > until:
-            raise Failure(step + " duurt langer dan verwacht. Wacht een minuut en verbind opnieuw.")
+            raise Failure(step + " is taking longer than expected. Wait a minute, then reconnect.")
         time.sleep(3)
         job = call(step, "GET", USAGE + job["name"], token)
     if job.get("error"):
-        raise Failure(step + " is niet gelukt. Google meldt: " + (job["error"].get("message") or "onbekende fout"))
-    project = call("Project opzoeken", "GET", PROJECTS + number, token, until=until)["projectId"]
+        raise Failure(step + " failed. Google reports: " + (job["error"].get("message") or "unknown error"))
+    project = call("Looking up the project", "GET", PROJECTS + number, token, until=until)["projectId"]
     topic = "projects/" + project + "/topics/" + NAME
     subscription = "projects/" + project + "/subscriptions/" + NAME
     account = NAME + "@" + project + ".iam.gserviceaccount.com"
-    step = "Meldingskanaal aanmaken"
+    step = "Creating the event channel"
     call(step, "PUT", PUBSUB + topic, token, {}, accept=(200, 409), until=until)
     grant(step, topic, "roles/pubsub.publisher", PUBLISHER, token, until)
     # Motion older than ten minutes is of no use; an idle subscription must still never expire.
     call(step, "PUT", PUBSUB + subscription, token, {"topic": topic, "ackDeadlineSeconds": 10,
          "messageRetentionDuration": "600s", "expirationPolicy": {}}, accept=(200, 409), until=until)
-    step = "Leesaccount aanmaken"
+    step = "Creating the subscriber service account"
     call(step, "POST", IAM + "projects/" + project + "/serviceAccounts", token,
-         {"accountId": NAME, "serviceAccount": {"displayName": "NestUnifi meldingen"}}, accept=(200, 409), until=until)
+         {"accountId": NAME, "serviceAccount": {"displayName": "NestUnifi events"}}, accept=(200, 409), until=until)
     grant(step, subscription, "roles/pubsub.subscriber", "serviceAccount:" + account, token, until)
     key = None
     if known_account != account:
@@ -158,5 +158,5 @@ def provision(token, client_id, known_account=None, patience=150):
         try:
             key = json.loads(base64.b64decode(made["privateKeyData"]))
         except (KeyError, ValueError):
-            raise Failure(step + " is niet gelukt. Google gaf geen bruikbare sleutel terug.")
+            raise Failure(step + " failed. Google did not return a usable key.")
     return {"project": project, "topic": topic, "subscription": subscription, "account": account, "key": key}

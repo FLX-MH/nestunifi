@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#111023" />
-    <title>NestUnifi · Camerabeheer</title>
+    <title>NestUnifi · Camera Management</title>
     <link rel="icon" href="/assets/aperture.svg" />
     <link rel="stylesheet" href="/app.css" />
     <script defer src="/assets/hls.light.min.js"></script>
@@ -13,7 +13,7 @@
   <body>
     <header>
       <div class="bar">
-        <a class="brand" href="/" aria-label="NestUnifi start"
+        <a class="brand" href="/" aria-label="NestUnifi home"
           ><span class="brand-mark"
             ><img src="/assets/aperture.svg" alt="" /></span
           >Nest<span class="brand-tail">Unifi</span></a
@@ -23,8 +23,8 @@
           <button
             class="quiet icon-button"
             id="openSetup"
-            title="Installatie en Google-koppeling"
-            aria-label="Installatie en Google-koppeling"
+            title="Setup and Google connection"
+            aria-label="Setup and Google connection"
             hidden
           >
             <img src="/assets/gear-six.svg" alt="" />
@@ -36,12 +36,12 @@
       <section id="setup" hidden>
         <div class="section-head">
           <div>
-            <h1>NestUnifi instellen</h1>
+            <h1>Set up NestUnifi</h1>
             <p class="overview-status">
-              Vijf stappen, eenmalig. Wat automatisch kan, doet NestUnifi zelf.
+              Five steps, one time. NestUnifi automates what it can.
             </p>
           </div>
-          <button class="quiet" id="setupClose" hidden>Naar het overzicht</button>
+          <button class="quiet" id="setupClose" hidden>Back to overview</button>
         </div>
         <ol id="steps" class="steps"></ol>
         <div id="backup" class="backup"></div>
@@ -50,20 +50,20 @@
       <section id="overview">
         <div class="section-head">
           <div>
-            <h1>Cameraoverzicht</h1>
+            <h1>Camera Overview</h1>
             <p class="overview-status" id="overviewStatus" hidden><span id="summary"></span> · <span id="endpoints"></span></p>
           </div>
           <div class="toolbar">
-            <button class="quiet" id="openMix" title="Camera’s samenvoegen tot één beeld">Samenvoegen</button
+            <button class="quiet" id="openMix" title="Combine cameras into one view">Combine</button
             ><button
               class="quiet icon-button"
               id="refresh"
-              title="Overzicht vernieuwen"
-              aria-label="Overzicht vernieuwen"
+              title="Refresh overview"
+              aria-label="Refresh overview"
             >
               <img src="/assets/arrows-clockwise.svg" alt="" /></button
             ><button class="primary" id="find">
-              <img src="/assets/plus.svg" alt="" />Apparaat toevoegen
+              <img src="/assets/plus.svg" alt="" />Add Device
             </button>
           </div>
         </div>
@@ -76,20 +76,20 @@
           id="filters"
           class="filters"
           role="group"
-          aria-label="Filter op apparaattype"
+          aria-label="Filter by device type"
         ></div>
-        <p class="message notice" id="notice" role="status">Apparaten laden…</p>
+        <p class="message notice" id="notice" role="status">Loading devices…</p>
         <div id="devices"></div>
       </section>
       <section id="mix" hidden>
         <div class="section-head">
           <div>
-            <h1>Camera’s samenvoegen</h1>
+            <h1>Combine Cameras</h1>
             <p class="overview-status">
-              Twee tot vier camera’s in één beeld, met hun geluid in één spoor.
+              Combine two to four cameras into one view with a single audio track.
             </p>
           </div>
-          <button class="quiet" id="mixClose">Naar het overzicht</button>
+          <button class="quiet" id="mixClose">Back to overview</button>
         </div>
         <form id="mixForm" class="backup"></form>
       </section>
@@ -101,7 +101,7 @@
           <button
             type="button"
             class="close icon-button"
-            aria-label="Sluiten"
+            aria-label="Close"
             id="close"
           >
             <img src="/assets/x.svg" alt="" />
@@ -110,8 +110,8 @@
         <div id="fields"></div>
         <p id="modalMessage" class="message" role="status"></p>
         <div class="actions">
-          <button class="quiet" id="cancel" type="button">Sluiten</button
-          ><button class="primary" id="submit" hidden>Opslaan</button>
+          <button class="quiet" id="cancel" type="button">Close</button
+          ><button class="primary" id="submit" hidden>Save</button>
         </div>
       </form>
     </dialog>

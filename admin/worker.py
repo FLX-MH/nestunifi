@@ -60,7 +60,7 @@ BACKUP = {"bridge/config.yaml": (BRIDGE, 10001), "bridge/tokens.json": (TOKENS, 
           "onvif/config.yaml": (ONVIF, 0), "onvif/addresses.json": (ONVIF.parent / "addresses.json", 0),
           "admin/setup.json": (SETUP, 0), "admin/notify.json": (NOTIFY, 0)}
 # The detections a webhook can hear about, with the message for each.
-KINDS = {"chime": "Er wordt aangebeld bij %s.", "person": "Persoon gezien bij %s.", "motion": "Beweging bij %s."}
+KINDS = {"chime": "Someone rang the doorbell at %s.", "person": "Person detected at %s.", "motion": "Motion detected at %s."}
 HOLD = 300  # A problem is reported once it has lasted this many seconds.
 # The bridge publishes every camera's sound on a path of its own, beside the video. A recorder reads the camera's
 # path and never meets the sound: UniFi Protect does not accept Opus.
@@ -117,11 +117,11 @@ def key(device_id):
 
 def name_input(value):
     if not isinstance(value, str):
-        raise Problem("Vul een naam in.")
+        raise Problem("Enter a name.")
     value = value.strip()
     if not 1 <= len(value) <= MAX_NAME or not any(c.isalnum() for c in value) or any(
             not c.isalnum() and c not in " -'()._" for c in value):
-        raise Problem("Gebruik voor de naam maximaal 48 letters, cijfers, spaties of de tekens - ' ( ) . _")
+        raise Problem("Use up to 48 letters, digits, spaces, or any of these characters in the name: - ' ( ) . _")
     return value
 
 
@@ -129,7 +129,7 @@ def camera(config, camera_id):
     for cam in config["devices"]:
         if cam["uuid"] == camera_id:
             return cam
-    raise Problem("Deze camera staat niet meer in de configuratie. Vernieuw het overzicht.")
+    raise Problem("This camera is no longer in the configuration. Refresh the overview.")
 
 
 def display(cam):
@@ -151,13 +151,13 @@ def product_info(info, kind):
 def stream_path(cam):
     uri = urlsplit(cam["streams"][0]["rtsp"])
     if uri.hostname != "mediamtx" or not re.fullmatch(r"/cam-[a-z0-9-]+", uri.path):
-        raise Problem("Onbekend streampad voor deze camera.")
+        raise Problem("Unknown stream path for this camera.")
     return uri.path[1:]
 
 
 def password_input(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9!$()*+.;<=>\[\]^_{}@#&-]{8,64}", value):
-        raise Problem("Gebruik 8 tot 64 letters, cijfers of toegestane leestekens.")
+        raise Problem("Use 8 to 64 letters, digits, or allowed punctuation marks.")
     return value
 
 
@@ -169,7 +169,7 @@ def set_reader(cam, media, password, adding=False):
     if not adding:
         owners = [u for u in users if read_rule in u["permissions"]]
         if len(owners) != 1 or owners[0].get("user") != username:
-            raise Problem("De toegangsrechten van dit streampad zijn niet eenduidig.")
+            raise Problem("The access permissions for this stream path are ambiguous.")
         old = owners[0]
         old["permissions"].remove(read_rule)
         if not old["permissions"]:
@@ -191,7 +191,7 @@ def confirm_reader(cam, former_password):
                 reader_status(cam, former_password) == 401):
             return
         time.sleep(0.5)
-    raise Problem("De videobridge heeft de nieuwe toegangsrechten niet bevestigd.")
+    raise Problem("The video bridge did not acknowledge the new access permissions.")
 
 
 def source_live(cam):
@@ -242,15 +242,15 @@ def motion_test(req):
     address = motion_addresses(read(BRIDGE)).get(cam["mac"].lower())
     before = motion(address)
     if before is None:
-        raise Problem("Bewegingsmeldingen staan voor " + display(cam) + " niet aan. Rond eerst stap 2 van de installatie af.")
+        raise Problem("Motion alerts for " + display(cam) + " are disabled. Complete step 2 of setup first.")
     if not before.get("listeners"):
-        raise Problem("Geen recorder luistert naar bewegingsmeldingen van " + display(cam) +
-                      ". Adopteer de camera in UniFi Protect en probeer het daarna opnieuw.")
+        raise Problem("No recorder is listening for motion alerts from " + display(cam) +
+                      ". Adopt the camera in UniFi Protect, then try again.")
     status, _ = camera_call(address, "POST", "/trigger/motion?state=test")
     if status == 409:
-        raise Problem("Bij " + display(cam) + " is op dit moment al beweging. Kijk in Protect of die in de tijdlijn staat.")
+        raise Problem(display(cam) + " is already detecting motion. Check the Protect timeline for the event.")
     if status != 200:
-        raise Problem("De virtuele camera nam de testbeweging niet aan.")
+        raise Problem("The virtual camera rejected the test motion event.")
     for _ in range(16):
         time.sleep(0.25)
         if (motion(address) or {}).get("delivered") != before.get("delivered"):
@@ -396,7 +396,7 @@ def free_number(onvif, bridge):
     index = next((i for i in range(1, 255) if 18080+i not in ports and 18553+i not in ports
                   and "127.0.0."+str(i) not in addresses), None)
     if index is None:
-        raise Problem("Er zijn geen vrije camera-adressen meer.")
+        raise Problem("No camera addresses are available.")
     return index
 
 
@@ -408,10 +408,10 @@ def mix_route(target, sources):
 
 def mix_parts(onvif, ids):
     if not isinstance(ids, list) or not 2 <= len(ids) <= 4 or len(set(map(str, ids))) != len(ids):
-        raise Problem("Kies twee tot vier camera's.")
+        raise Problem("Choose two to four cameras.")
     cams = [camera(onvif, camera_id) for camera_id in ids]
     if any("mix" in cam for cam in cams):
-        raise Problem("Een samengesteld beeld kan geen deel van een ander zijn.")
+        raise Problem("A camera mix cannot be part of another mix.")
     return cams
 
 
@@ -432,7 +432,7 @@ def add_mix(bridge, onvif, media, cams, label, password):
     mac = "02:" + ":".join("%02x" % b for b in uid.bytes[:5])
     path = "cam-" + internal
     if any(c["mac"].lower() == mac for c in onvif["devices"]) or path in media["paths"]:
-        raise Problem("Deze netwerkidentiteit is al in gebruik.")
+        raise Problem("This network identity is already in use.")
     index = free_number(onvif, bridge)
     width, height = mixer.size(len(cams))
     cam = {"name": internal, "display_name": label, "kind": "MIX", "uuid": str(uid), "mac": mac,
@@ -454,18 +454,18 @@ def add_configs(bridge, onvif, media, dev, label, password):
     mac = "02:" + ":".join("%02x" % b for b in uid.bytes[:5])
     if any(c["uuid"] == str(uid) or c["mac"].lower() == mac or service(c) == "nest-"+internal
            for c in onvif["devices"]):
-        raise Problem("Deze netwerkidentiteit is al in gebruik.")
+        raise Problem("This network identity is already in use.")
     paths = media["paths"]
     path = "cam-" + internal
     if path in paths:
-        raise Problem("Het streampad is al in gebruik.")
+        raise Problem("The stream path is already in use.")
     cameras = [c for c in onvif["devices"] if "mix" not in c]
     if cameras:
         source = cameras[0]
         template = urlsplit(source["streams"][0]["rtsp"])
         old_path = template.path.strip("/")
         if template.hostname != "mediamtx" or old_path not in paths:
-            raise Problem("De oorspronkelijke videoconfiguratie kon niet worden herkend.")
+            raise Problem("The original video configuration could not be recognized.")
         info, auth = source["info"], source["auth"]
         profile = dict(source["streams"][0], rtsp=template._replace(path="/"+path).geturl())
         route = copy.deepcopy(paths[old_path])
@@ -496,7 +496,7 @@ def add_configs(bridge, onvif, media, dev, label, password):
         copied_publish |= bool(rules)
         user["permissions"].extend(rules)
     if not copied_publish:
-        raise Problem("De bestaande streamrechten konden niet worden overgenomen.")
+        raise Problem("The existing stream permissions could not be copied.")
     set_reader(cam, media, password, adding=True)
     return cam
 
@@ -505,7 +505,7 @@ def bridge_entry(bridge, cam):
     # The bridge publishes each camera to the path it derives from its name.
     entries = [c for c in bridge["cameras"] if "cam-" + slug(c["name"]) == stream_path(cam)]
     if len(entries) != 1:
-        raise Problem("De videobridge-instelling van deze camera is niet eenduidig.")
+        raise Problem("The video bridge configuration for this camera is ambiguous.")
     return entries[0]
 
 
@@ -531,7 +531,7 @@ def ready(cam=None):
                 state["cameras"].get(cam["uuid"], {}).get("online")):
             return
         time.sleep(1)
-    raise Problem("De virtuele camera kon niet starten.")
+    raise Problem("The virtual camera failed to start.")
 
 
 def recover():
@@ -573,7 +573,7 @@ def change(action, req, live=None):
         label = display(cam)
         live = live or test_stream(req)
         if not live["live"]:
-            raise Problem("Geen livebeeld beschikbaar om de resolutie te meten.")
+            raise Problem("No live video is available to measure the resolution.")
         st = cam["streams"][0]
         if (st["width"], st["height"]) == (live["width"], live["height"]):
             return {"name": label}
@@ -583,7 +583,7 @@ def change(action, req, live=None):
         if display(cam) == label:
             return {"name": label}
         if req.get("previous") != display(cam):
-            raise Problem("De naam is intussen gewijzigd. Vernieuw het overzicht.")
+            raise Problem("The name has changed. Refresh the overview.")
         cam["display_name"] = label
     elif action == "pause":
         # A paused camera keeps its place in every file. The bridge and the supervisor leave it alone, so
@@ -606,7 +606,7 @@ def change(action, req, live=None):
         label = display(cam)
         using = [display(c) for c in onvif["devices"] if cam["uuid"] in c.get("mix", [])]
         if using:
-            raise Problem(label + " is deel van het samengestelde beeld " + using[0] + ". Verwijder dat eerst.")
+            raise Problem(label + " is part of the camera mix " + using[0] + ". Remove the mix first.")
         media = read(MEDIA)
         before[str(MEDIA)] = copy.deepcopy(media)
         if "mix" not in cam:
@@ -625,12 +625,12 @@ def change(action, req, live=None):
             return {"already": True}
         dev = next((d for d in inventory() if key(d["device_id"]) == req.get("id")), None)
         if dev is None:
-            raise Problem("Google biedt dit apparaat niet meer aan. Zoek opnieuw.")
+            raise Problem("Google no longer lists this device. Search again.")
         before.update({str(BRIDGE): copy.deepcopy(bridge), str(MEDIA): copy.deepcopy(media)})
         cam = add_configs(bridge, onvif, media, dev, label, password_input(req.get("password")))
     if action in ("add", "mixadd", "rename") and any(display(c).casefold() == label.casefold() and c is not cam
                                              for c in onvif["devices"]):
-        raise Problem("Er is al een camera met deze naam.")
+        raise Problem("A camera already uses this name.")
     replace(PENDING, {"action": action, "camera": cam, "before": before})
     try:
         if bridge is not None:
@@ -661,7 +661,7 @@ def test_stream(req):
     cam = camera(read(ONVIF), req.get("id"))
     uri = cam["streams"][0]["rtsp"]
     if any(ch in uri for ch in "'\r\n"):
-        raise Problem("Ongeldige streambron.")
+        raise Problem("Invalid stream source.")
     playlist = ("ffconcat version 1.0\nfile '"+uri+"'\noption rtsp_transport tcp\n").encode()
     try:
         raw = run("ffprobe", "-v", "error", "-f", "concat", "-safe", "0", "-protocol_whitelist",
@@ -728,7 +728,7 @@ def mix(req):
     cams = mix_parts(onvif, req.get("ids"))
     for cam in cams:
         if cam.get("paused") or source_live(cam) is not True:
-            raise Problem("De bridge ontvangt geen video van " + display(cam) + ".")
+            raise Problem("The bridge is receiving no video from " + display(cam) + ".")
     password = next(user["pass"] for user in media["authInternalUsers"] if user.get("user") == MIXER)
     heard = [cam for cam in cams if describe(stream_path(cam) + mixer.SOUND, MIXER, password) == 200]
     route = mix_route(MIX, [stream_path(cam) for cam in cams])
@@ -737,7 +737,7 @@ def mix(req):
         replace(MEDIA, media)
         time.sleep(1.2)  # MediaMTX coalesces configuration events within one second.
     if not start_mix(MIX, media):
-        raise Problem("Het samenvoegen is niet gestart. Download de diagnose onder het tandwiel om te zien waarom.")
+        raise Problem("The camera mix did not start. Download the diagnostics from the gear menu for details.")
     return {"url": "/live/" + MIX + "/index.m3u8", "silent": [display(cam) for cam in cams if cam not in heard]}
 
 
@@ -746,10 +746,10 @@ def view(req):
     cam = camera(read(ONVIF), req.get("id"))
     if "mix" in cam:
         if not start_mix(stream_path(cam), read(MEDIA)):
-            raise Problem("Het samengestelde beeld is niet gestart. Geeft minstens één van zijn camera's beeld?")
+            raise Problem("The camera mix did not start. Is at least one of its cameras streaming video?")
     elif source_live(cam) is False:
-        raise Problem("De bridge ontvangt geen video van " + display(cam) +
-                      ". Controleer het livebeeld in Google Home en probeer het opnieuw.")
+        raise Problem("The bridge is receiving no video from " + display(cam) +
+                      ". Check the live video in Google Home and try again.")
     return {"url": "/live/" + stream_path(cam) + "/index.m3u8"}
 
 
@@ -759,17 +759,17 @@ def casting(action, req):
         # The devices are asked for on the network the cameras are on, from the address of one of them.
         source = next((c["ip"] for c in read(STATE)["cameras"].values() if c.get("online") and c.get("ip")), None)
         if source is None:
-            raise Problem("Casten kan zodra een camera online is.")
+            raise Problem("Casting is available once a camera is online.")
         try:
             return {"devices": cast.find(source)}
         except OSError:
-            raise Problem("Zoeken naar cast-apparaten is mislukt.")
+            raise Problem("Could not find Cast devices.")
     try:
         address = ipaddress.IPv4Address(req.get("address") if isinstance(req.get("address"), str) else "")
     except ValueError:
         address = None
     if address is None or not address.is_private or address.is_loopback:
-        raise Problem("Kies een cast-apparaat uit de lijst.")
+        raise Problem("Choose a Cast device from the list.")
     origin = req.get("origin") or ""
     try:
         if action == "caststop":
@@ -780,16 +780,16 @@ def casting(action, req):
         key = hmac.new(read(MEDIA)["hlsCDNSecret"].encode(), path.encode(), "sha256").hexdigest()
         # The device fetches the stream where this browser found the page.
         cast.play(str(address), "%s/cast/%s/%s/index.m3u8" % (origin, path, key),
-                  "Samengesteld beeld" if trial else display(camera(read(ONVIF), req.get("id"))))
+                  "Combined View" if trial else display(camera(read(ONVIF), req.get("id"))))
     except cast.Refused:
         try:
             ipaddress.ip_address(urlsplit(origin).hostname or "")
             hint = ""
         except ValueError:
-            hint = " Open deze pagina via het IP-adres van dit systeem en probeer het opnieuw."
-        raise Problem("Het cast-apparaat speelt het beeld niet af." + hint)
+            hint = " Open this page using this system's IP address and try again."
+        raise Problem("The Cast device did not play the video." + hint)
     except (OSError, ValueError, KeyError):
-        raise Problem("Het cast-apparaat reageert niet.")
+        raise Problem("The Cast device is not responding.")
     return {}
 
 
@@ -870,23 +870,23 @@ def setup(action, req):
     if action == "client":
         client_id, secret = (str(req.get(k) or "").strip() for k in ("client_id", "client_secret"))
         if not re.fullmatch(r"\d+-[a-z0-9]+\.apps\.googleusercontent\.com", client_id):
-            raise Problem("Een client-ID eindigt op .apps.googleusercontent.com. Kopieer hem opnieuw uit Google Cloud.")
+            raise Problem("A client ID ends in .apps.googleusercontent.com. Copy it again from Google Cloud.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", secret):
-            raise Problem("Het clientgeheim is onvolledig. Kopieer het opnieuw uit Google Cloud.")
+            raise Problem("The client secret is incomplete. Copy it again from Google Cloud.")
         google.update(client_id=client_id, client_secret=secret, redirect_uri=redirect_for(origin))
         replace(BRIDGE, bridge)
         link_check["until"] = 0.0
     elif action == "project":
         project = str(req.get("project") or "").strip().lower()
         if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", project):
-            raise Problem("Een Device Access-project-ID heeft de vorm 1a2b3c4d-1234-5678-9abc-1a2b3c4d5e6f. "
-                          "Het is niet de ID van je Google Cloud-project.")
+            raise Problem("A Device Access project ID looks like 1a2b3c4d-1234-5678-9abc-1a2b3c4d5e6f. "
+                          "Use the ID from Device Access instead of your Google Cloud project ID.")
         google["project_id"] = project
         replace(BRIDGE, bridge)
     elif action == "consent":
         kind = req.get("kind")
         if kind not in ("cloud", "link") or not google.get("client_id") or (kind == "link" and not google.get("project_id")):
-            raise Problem("Rond eerst de vorige stap af.")
+            raise Problem("Complete the previous step first.")
         state = secrets.token_urlsafe(16)
         replace(SETUP, dict(progress, state=state, kind=kind))
         args = (google["client_id"], setup_state(origin)["redirect"], state)
@@ -894,12 +894,12 @@ def setup(action, req):
     elif action == "code":
         code, state, kind = req.get("code"), req.get("state"), progress.get("kind")
         if not kind or not isinstance(code, str) or not 8 <= len(code) <= 512:
-            raise Problem("Deze koppeling is verlopen. Start de stap opnieuw.")
+            raise Problem("This authorization has expired. Restart this step.")
         # A pasted address may lack the state. A redirect to this page must always carry ours.
         redirect = setup_state(origin)["redirect"]
         pasted = not redirect.startswith(origin + "/")
         if state != progress["state"] and not (pasted and state is None):
-            raise Problem("Deze koppeling hoort niet bij de laatste poging. Start de stap opnieuw.")
+            raise Problem("This authorization does not match the latest attempt. Restart this step.")
         kept = {k: v for k, v in progress.items() if k not in ("state", "kind")}
         replace(SETUP, kept)
         try:
@@ -917,7 +917,7 @@ def setup(action, req):
                 replace(SETUP, dict(kept, topic=made["topic"]))
             else:
                 if not token.get("refresh_token"):
-                    raise Problem("Google gaf geen blijvende toegang. Start de koppeling opnieuw en geef toestemming.")
+                    raise Problem("Google did not grant ongoing access. Restart authorization and grant consent.")
                 # Google only names a lifetime for a link that ends by itself: the OAuth app is in the test status.
                 lifetime = token.get("refresh_token_expires_in")
                 kept.pop("link_expires", None)
@@ -937,7 +937,7 @@ def setup(action, req):
         except google_api.Failure as exc:
             raise Problem(str(exc))
         except ValueError:
-            raise Problem("De camera-instellingen passen niet meer bij elkaar. Meldingen zijn niet ingeschakeld.")
+            raise Problem("The camera settings no longer match. Alerts were not enabled.")
     return setup_state(origin)
 
 
@@ -945,7 +945,7 @@ def notice_settings(data):
     """Checked webhook settings. An empty address switches the messages off."""
     url, events = data.get("url", ""), data.get("events", [])
     if not isinstance(url, str) or not isinstance(events, list) or not all(isinstance(k, str) and k in KINDS for k in events):
-        raise Problem("Ongeldige instellingen voor meldingen.")
+        raise Problem("Invalid notification settings.")
     url = url.strip()
     if url:
         try:
@@ -954,7 +954,7 @@ def notice_settings(data):
         except ValueError:
             usable = False
         if not usable or len(url) > 500 or re.search(r"[\s\x00-\x1f]", url):
-            raise Problem("Vul een webadres in dat begint met http:// of https://.")
+            raise Problem("Enter a URL starting with http:// or https://.")
     return {"url": url, "events": sorted(set(events)), "health": bool(data.get("health"))}
 
 
@@ -983,13 +983,13 @@ def notify(action, req):
     if action == "notifytest":
         settings = notices()
         if not settings["url"]:
-            raise Problem("Vul eerst een webadres in en sla het op.")
+            raise Problem("Enter and save a URL first.")
         try:
-            send_notice(settings["url"], "test", "NestUnifi", "Dit is een testmelding van NestUnifi.")
+            send_notice(settings["url"], "test", "NestUnifi", "This is a test notification from NestUnifi.")
         except (OSError, ValueError, http.client.HTTPException) as exc:
             code = getattr(exc, "code", None)
-            raise Problem("De testmelding is niet aangekomen" + (" (HTTP %d)" % code if isinstance(code, int) else "") +
-                          ". Controleer het webadres.")
+            raise Problem("The test notification failed" + (" (HTTP %d)" % code if isinstance(code, int) else "") +
+                          ". Check the URL.")
     elif "url" in req:
         replace(NOTIFY, notice_settings(req))
     return notices()
@@ -1016,15 +1016,15 @@ def health_problems():
     """What is wrong right now: for each problem the message, and the message for when it is over."""
     problems, bridge, link = {}, read(BRIDGE), google_link()
     if link in ("revoked", "client"):
-        problems["google"] = ("Google accepteert de koppeling van NestUnifi niet meer. De camera's krijgen geen beeld. "
-                              "Open de beheerpagina om de koppeling te herstellen.", "De koppeling met Google werkt weer.")
+        problems["google"] = ("Google no longer accepts NestUnifi's authorization. The cameras are not receiving video. "
+                              "Open the admin page to reconnect to Google.", "The Google connection has been restored.")
     expires = link_expiry()
     if link == "ok" and expires and 0 < expires - time.time() < 2 * 86400:
-        problems["expiring"] = ("De koppeling met Google verloopt binnen twee dagen, omdat de inlog-app in Google Cloud nog "
-                                "op Testing staat. Kies daar bij Audience voor Publish app en koppel daarna opnieuw op de beheerpagina.", None)
+        problems["expiring"] = ("The Google connection expires within two days because the OAuth app in Google Cloud is still "
+                                "in Testing. Under Audience, select Publish app, then reconnect from the admin page.", None)
     if events_state(bridge) in ("denied", "missing", "key"):
-        problems["events"] = ("NestUnifi kan het meldingskanaal van Google niet lezen. Bewegingen komen niet aan in Protect. "
-                              "Open de beheerpagina om het te herstellen.", "Het meldingskanaal van Google werkt weer.")
+        problems["events"] = ("NestUnifi cannot read Google's event channel. Protect is not receiving motion events. "
+                              "Open the admin page to restore the channel.", "Google's event channel has recovered.")
     state = read(STATE)
     video = sessions(state)
     for cam in read(ONVIF)["devices"]:
@@ -1033,10 +1033,10 @@ def health_problems():
         # The bridge names a state for every camera it runs. Anything but video counts once it lasts.
         if (not state["cameras"].get(cam["uuid"], {}).get("online")
                 or video.get(stream_path(cam), {}).get("state") not in (None, "live", "renewing")):
-            problems["camera:" + cam["uuid"]] = (display(cam) + " geeft geen beeld.", display(cam) + " geeft weer beeld.")
+            problems["camera:" + cam["uuid"]] = (display(cam) + " has no video.", display(cam) + " is streaming video again.")
     update = newer_version()
     if update:
-        problems["update:" + update] = ("NestUnifi %s is beschikbaar. Draai sh install.sh opnieuw om bij te werken." % update, None)
+        problems["update:" + update] = ("NestUnifi %s is available. Run sh install.sh again to update." % update, None)
     return problems
 
 
@@ -1067,7 +1067,7 @@ def watch():
                     if settings["url"]:
                         send_notice(settings["url"], event, title, text, camera_name)
                 except (OSError, ValueError, http.client.HTTPException):
-                    print("NestUnifi: de webhook nam een melding niet aan", file=sys.stderr)
+                    print("NestUnifi: the webhook rejected a notification", file=sys.stderr)
             watch_events(state, settings, send)
             if not (settings["url"] and settings["health"]):
                 state.pop("problems", None)
@@ -1080,7 +1080,7 @@ def watch():
             failure = None
         except Exception as exc:
             if type(exc) is not failure:  # Once per kind of failure, not every two seconds.
-                print("NestUnifi meldingen:", type(exc).__name__, file=sys.stderr)
+                print("NestUnifi notifications:", type(exc).__name__, file=sys.stderr)
             failure = type(exc)
 
 
@@ -1173,9 +1173,9 @@ def restore(req):
     files = data.get("files") if isinstance(data, dict) and data.get("nestunifi") == 1 else None
     required = {"bridge/config.yaml", "media/mediamtx.yml", "onvif/config.yaml"}
     if not isinstance(files, dict) or not required <= files.keys() <= BACKUP.keys():
-        raise Problem("Dit bestand is geen back-up van NestUnifi.")
+        raise Problem("This file is not a NestUnifi backup.")
     if read(BRIDGE)["cameras"] or read(ONVIF)["devices"]:
-        raise Problem("Terugzetten kan alleen op een installatie zonder camera's.")
+        raise Problem("You can only restore a backup on an installation without cameras.")
     try:
         if not all(isinstance(f, dict) for f in files.values()):
             raise TypeError
@@ -1183,7 +1183,7 @@ def restore(req):
         if "admin/notify.json" in files:
             files["admin/notify.json"] = notice_settings(files["admin/notify.json"])
     except (KeyError, TypeError, AttributeError, ValueError, Problem):
-        raise Problem("Deze back-up is onvolledig of beschadigd.")
+        raise Problem("This backup is incomplete or corrupted.")
     replace(PENDING, {"action": "restore", "camera": None,
                       "before": {str(path): read(path) if path.exists() else None for path, _ in BACKUP.values()}})
     try:
@@ -1229,7 +1229,7 @@ def dispatch(req):
         return backup()
     if action == "restore":
         return restore(req)
-    raise Problem("Onbekende actie.")
+    raise Problem("Unknown action.")
 
 
 class Request(socketserver.StreamRequestHandler):
@@ -1238,7 +1238,7 @@ class Request(socketserver.StreamRequestHandler):
             self.request.settimeout(8)
             line = self.rfile.readline(MAX_REQUEST + 1)
             if len(line) > MAX_REQUEST:
-                raise Problem("Verzoek is te groot.")
+                raise Problem("Request is too large.")
             with (PENDING.parent / "admin.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 recover()
@@ -1247,8 +1247,8 @@ class Request(socketserver.StreamRequestHandler):
         except Problem as exc:
             answer = {"ok": False, "error": str(exc)}
         except Exception as exc:
-            print("NestUnifi beheer:", type(exc).__name__, file=sys.stderr)
-            answer = {"ok": False, "error": "Actie mislukt. Controleer de Google-koppeling en probeer het opnieuw."}
+            print("NestUnifi admin:", type(exc).__name__, file=sys.stderr)
+            answer = {"ok": False, "error": "Action failed. Check the Google connection and try again."}
         self.wfile.write(json.dumps(answer).encode()+b"\n")
 
 
